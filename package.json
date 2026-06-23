@@ -1,0 +1,25 @@
+{
+  "name": "role-based-multi-tenant-saas-billing-platform",
+  "version": "1.0.0",
+  "description": "Enterprise Role-Based SaaS Billing & Subscription Management Portal",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "db:migrate": "npx prisma migrate dev --name init",
+    "db:seed": "node prisma/seed.js",
+    "postinstall": "npx prisma generate"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.14.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "prisma": "^5.14.0"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}

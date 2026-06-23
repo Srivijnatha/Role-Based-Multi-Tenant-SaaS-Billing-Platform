@@ -1,0 +1,358 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// User accounts and authentication security
+model User {
+  id              String         @id @default(uuid())
+  email           String         @unique
+  passwordHash    String
+  mfaEnabled      Boolean        @default(false)
+  mfaSecret       String?
+  failedLogins    Int            @default(0)
+  lockedUntil     DateTime?
+  status          String         @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  sessions        UserSession[]
+  userRoles       UserRole[]
+  referrals       Referral[]     @relation("Referrer")
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+}
+
+// User session management, remember me, and device tracking
+model UserSession {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token       String   @unique
+  device      String?
+  ipAddress   String?
+  location    String?
+  status      String   @default("ACTIVE") // ACTIVE, REVOKED, EXPIRED
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Multi-tenant Organization Management
+model Organization {
+  id             String         @id @default(uuid())
+  name           String
+  logoUrl        String?
+  customDomain   String?        @unique
+  primaryColor   String         @default("#D4AF37") // Default luxury gold
+  secondaryColor String         @default("#0F1115") // Default luxury charcoal
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  workspaces     Workspace[]
+  departments    Department[]
+  roles          Role[]
+  userRoles      UserRole[]
+  subscriptions  Subscription[]
+  usageRecords   UsageRecord[]
+  invoices       Invoice[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  apiKeys        ApiKey[]
+}
+
+// Workspace Isolation
+model Workspace {
+  id             String         @id @default(uuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  teams          Team[]
+  usageRecords   UsageRecord[]
+}
+
+// Department structure inside organization
+model Department {
+  id             String         @id @default(uuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  teams          Team[]
+}
+
+// Team management and hierarchies
+model Team {
+  id           String      @id @default(uuid())
+  departmentId String
+  department   Department  @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  workspaceId  String
+  workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name         String
+  parentTeamId String?
+  parentTeam   Team?       @relation("TeamHierarchy", fields: [parentTeamId], references: [id])
+  childTeams   Team[]      @relation("TeamHierarchy")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+// Roles config: custom created or system default
+model Role {
+  id              String           @id @default(uuid())
+  organizationId  String?          // null means global system default
+  organization    Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name            String
+  description     String?
+  inheritedRoleId String?
+  inheritedRole   Role?            @relation("RoleInheritance", fields: [inheritedRoleId], references: [id])
+  childRoles      Role[]           @relation("RoleInheritance")
+  isSystem        Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  permissions     RolePermission[]
+  userRoles       UserRole[]
+}
+
+// Module-grouped permissions
+model Permission {
+  id             String           @id @default(uuid())
+  name           String
+  code           String           @unique // e.g. billing:view, users:create
+  description    String?
+  moduleCategory String           // e.g. BILLING, USERS, REPORTS
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  roles          RolePermission[]
+}
+
+// Mappings connecting Roles and Permissions
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([roleId, permissionId])
+}
+
+// Assigns Roles to Users within an Organization scope (with expiry/temporary)
+model UserRole {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId         String
+  role           Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime?    // Null means perpetual
+  isTemporary    Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, roleId, organizationId])
+}
+
+// Dynamic Pricing Plans
+model Plan {
+  id           String              @id @default(uuid())
+  name         String
+  description  String?
+  basePrice    Float
+  billingCycle String              // MONTHLY, QUARTERLY, ANNUAL
+  trialDays    Int                 @default(0)
+  currency     String              @default("USD")
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  limits       PlanFeatureLimit[]
+  subscriptions Subscription[]
+}
+
+// Limits per feature per plan
+model PlanFeatureLimit {
+  id          String   @id @default(uuid())
+  planId      String
+  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  featureCode String   // e.g. LIMIT_USERS, LIMIT_STORAGE_GB, LIMIT_API_CALLS, ALLOW_WHITE_LABEL
+  limitValue  Int      @default(0) // numerical limits, or 1/0 for boolean toggles
+  isEnabled   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([planId, featureCode])
+}
+
+// Subscriptions lifecycle
+model Subscription {
+  id             String               @id @default(uuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  planId         String
+  plan           Plan                 @relation(fields: [planId], references: [id], onDelete: Cascade)
+  status         String               @default("TRIAL") // TRIAL, ACTIVE, PAUSED, CANCELLED, PAST_DUE
+  startDate      DateTime             @default(now())
+  currentPeriodEnd DateTime
+  pauseDate      DateTime?
+  autoRenew      Boolean              @default(true)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  addons         SubscriptionAddon[]
+  payments       Payment[]
+  invoices       Invoice[]
+}
+
+// Subscription Addons
+model SubscriptionAddon {
+  id             String       @id @default(uuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  addonCode      String       // ADDON_USERS, ADDON_STORAGE_10GB
+  quantity       Int          @default(1)
+  price          Float
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([subscriptionId, addonCode])
+}
+
+// Resource Usage records for organizations
+model UsageRecord {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspaceId    String?
+  workspace      Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  metricCode     String       // API_CALLS, STORAGE_BYTES, LOGIN_EVENTS
+  value          Float
+  timestamp      DateTime     @default(now())
+}
+
+// Payments Log
+model Payment {
+  id             String       @id @default(uuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  amount         Float
+  status         String       // SUCCESS, FAILED, REFUNDED, PARTIALLY_REFUNDED
+  paymentMethod  String       // CARD, WIRE, ACH
+  transactionId  String?      @unique
+  refundAmount   Float        @default(0)
+  refundReason   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  invoices       Invoice[]
+}
+
+// Invoices
+model Invoice {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  paymentId      String?
+  payment        Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  invoiceNumber  String       @unique
+  currency       String       @default("USD")
+  subtotal       Float
+  taxRate        Float        @default(0.0) // percentage e.g. 18.0
+  taxAmount      Float        @default(0.0)
+  discountAmount Float        @default(0.0)
+  total          Float
+  status         String       @default("UNPAID") // PAID, UNPAID, VOIDED, OVERDUE
+  invoicePdfUrl  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+// Coupons and discount engine
+model Coupon {
+  id            String    @id @default(uuid())
+  code          String    @unique
+  description   String?
+  discountType  String    // PERCENT, FIXED
+  discountValue Float
+  expiryDate    DateTime?
+  usageLimit    Int?
+  timesUsed     Int       @default(0)
+  isSystem      Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Referral and reward system
+model Referral {
+  id                 String        @id @default(uuid())
+  code               String
+  referrerId         String
+  referrer           User          @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  refereeOrgId       String?       @unique
+  status             String        @default("PENDING") // PENDING, CONVERTED, REWARDED
+  rewardDistributed  Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+}
+
+// Notification Center Logs
+model Notification {
+  id             String        @id @default(uuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title          String
+  message        String
+  channel        String        // IN_APP, EMAIL, SMS
+  status         String        @default("UNREAD") // UNREAD, READ, FAILED
+  sentAt         DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+// Customizable Notification Templates
+model NotificationTemplate {
+  id            String   @id @default(uuid())
+  code          String   @unique // e.g. BILLING_SUCCESS, SESSION_MFA
+  subject       String
+  bodyTemplate  String
+  channel       String   // EMAIL, SMS, IN_APP
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Enterprise Audit Logs
+model AuditLog {
+  id             String        @id @default(uuid())
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  eventType      String        // e.g. USER_LOGIN, ROLE_CREATE, SUBSCRIPTION_UPGRADE, PERMISSION_REVOKE
+  ipAddress      String?
+  device         String?
+  details        String        // JSON string storing event metadata
+  createdAt      DateTime      @default(now())
+}
+
+// API Key Management
+model ApiKey {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  keyPrefix      String       // first 7 characters
+  hashedKey      String       @unique
+  name           String
+  permissions    String       // Comma-separated list of scopes
+  expiresAt      DateTime?
+  status         String       @default("ACTIVE") // ACTIVE, REVOKED
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}

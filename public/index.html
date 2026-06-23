@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Role-Based Multi-Tenant SaaS Billing Platform</title>
+  <!-- Google Fonts Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="dark-theme">
+
+  <!-- AUTHENTICATION LAYER CONTAINER (Shown when logged out) -->
+  <div id="auth-container" class="auth-wrapper hidden">
+    <!-- Will be rendered dynamically via app.js -->
+  </div>
+
+  <!-- MAIN APPLICATION DASHBOARD FRAMEWORK (Shown when logged in) -->
+  <div id="app-container" class="app-layout">
+    
+    <!-- LEFT SIDEBAR PANEL -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-box">
+          <span class="gold-gradient-text logo-icon">◆</span>
+          <h1 class="logo-title" id="sidebar-org-name">Enterprise SaaS</h1>
+        </div>
+        <div class="role-badge" id="user-role-badge">Admin</div>
+      </div>
+
+      <!-- SIDEBAR SCROLL NAVIGATION -->
+      <nav class="sidebar-nav">
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="#dashboard" class="nav-link active" id="nav-dashboard">
+              <span class="nav-icon">📊</span>
+              <span class="nav-label">BI Dashboard</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#workspaces" class="nav-link" id="nav-workspaces">
+              <span class="nav-icon">📁</span>
+              <span class="nav-label">Workspaces</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#teams" class="nav-link" id="nav-teams">
+              <span class="nav-icon">👥</span>
+              <span class="nav-label">Teams & Org</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#billing" class="nav-link" id="nav-billing">
+              <span class="nav-icon">💳</span>
+              <span class="nav-label">Billing & Subscription</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#rbac" class="nav-link" id="nav-rbac">
+              <span class="nav-icon">🛡️</span>
+              <span class="nav-label">RBAC Designer</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#apikeys" class="nav-link" id="nav-apikeys">
+              <span class="nav-icon">🔑</span>
+              <span class="nav-label">API Keys & Dev</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#audit" class="nav-link" id="nav-audit">
+              <span class="nav-icon">📜</span>
+              <span class="nav-label">Security Logs</span>
+            </a>
+          </li>
+          <li class="nav-item system-admin-only hidden" id="nav-item-superadmin">
+            <a href="#super-admin" class="nav-link" id="nav-superadmin">
+              <span class="nav-icon">⚡</span>
+              <span class="nav-label">Super Control</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <!-- SIDEBAR FOOTER (User Profiler) -->
+      <div class="sidebar-footer">
+        <div class="user-block">
+          <div class="user-avatar" id="header-avatar-initials">U</div>
+          <div class="user-details">
+            <div class="user-email-text" id="sidebar-user-email">user@saas.com</div>
+            <div class="user-meta" id="mfa-status-badge">MFA Off</div>
+          </div>
+        </div>
+        <button class="logout-btn" id="logout-button" title="Sign Out">🚪</button>
+      </div>
+    </aside>
+
+    <!-- RIGHT CONTENT AREA -->
+    <main class="main-content">
+      
+      <!-- TOP NAVIGATION BAR -->
+      <header class="top-nav">
+        <!-- Switcher dropdowns -->
+        <div class="context-switchers">
+          <div class="switcher-group">
+            <label for="org-select" class="switcher-label">Organization</label>
+            <select id="org-select" class="switcher-dropdown">
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+          <div class="switcher-group">
+            <label for="workspace-select" class="switcher-label">Workspace</label>
+            <select id="workspace-select" class="switcher-dropdown">
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+        </div>
+
+        <!-- Right action icons -->
+        <div class="nav-actions">
+          <div class="search-box">
+            <input type="text" id="global-search-input" placeholder="Search everywhere..." class="search-input">
+            <span class="search-icon">🔍</span>
+          </div>
+
+          <!-- Notification bell -->
+          <div class="notification-bell-wrapper" id="bell-dropdown-btn">
+            <button class="nav-action-btn">
+              🔔
+              <span class="badge hidden" id="notification-unread-count">0</span>
+            </button>
+            
+            <!-- Notifications Dropdown panel -->
+            <div class="dropdown-panel hidden" id="notifications-panel">
+              <div class="panel-header">
+                <h3>Notifications</h3>
+                <button class="clear-all-btn" id="mark-notifications-read-btn">Mark all read</button>
+              </div>
+              <div class="panel-list" id="notifications-list-container">
+                <div class="empty-state">No new alerts.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Settings navigation -->
+          <button class="nav-action-btn" id="settings-shortcut-btn" title="System Settings">⚙️</button>
+        </div>
+      </header>
+
+      <!-- DYNAMIC CONTENT HOLDER -->
+      <section class="content-body" id="main-content-view">
+        <!-- Renders different views via app.js -->
+        <div class="skeleton-loader">
+          <div class="skeleton-header"></div>
+          <div class="skeleton-grid">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+          <div class="skeleton-table"></div>
+        </div>
+      </section>
+      
+    </main>
+
+  </div>
+
+  <!-- FLOATING AI ASSISTANT DRAWER -->
+  <div class="ai-widget-container" id="ai-assistant-container">
+    <button class="ai-trigger-btn" id="ai-toggle-btn" title="Open AI Assistant">
+      <span class="ai-pulse"></span>
+      <span class="ai-icon">✨ AI</span>
+    </button>
+
+    <div class="ai-drawer hidden" id="ai-chat-drawer">
+      <div class="ai-drawer-header">
+        <div class="ai-title-group">
+          <span class="ai-spark">✦</span>
+          <div>
+            <h3>AI Billing Companion</h3>
+            <span class="ai-subtitle">Predict bills & optimize costs</span>
+          </div>
+        </div>
+        <button class="ai-close-btn" id="ai-close-btn">×</button>
+      </div>
+
+      <div class="ai-drawer-body" id="ai-chat-messages">
+        <div class="bot-msg">
+          Hello! I can analyze your workspaces resource metrics and recommend subscription configurations. Ask me things like:
+          <ul>
+            <li>"Which plan fits my team best?"</li>
+            <li>"Predict my upcoming bill"</li>
+            <li>"Suggest cost optimizations"</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="ai-drawer-footer">
+        <input type="text" id="ai-chat-input" placeholder="Ask AI something..." class="ai-input">
+        <button id="ai-send-btn" class="ai-send-btn">➔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GLOBAL TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="toast-wrapper"></div>
+
+  <!-- GLOBAL APPLICATION SCRIPTS -->
+  <script src="/app.js"></script>
+</body>
+</html>
